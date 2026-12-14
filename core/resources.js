@@ -7,6 +7,7 @@ export class ResourceEngine {
   if(!name(id)||this.#inventories.has(id)||!Number.isSafeInteger(capacity)||capacity<0)return failure("INVALID_INVENTORY",String(id));
   this.#inventories.set(id,{capacity,stock:new Map()});return success(id);
  }
+ restoreState(data){const next=new ResourceEngine();for(const i of data.inventories){if(!next.add(i.id,i.capacity).ok)throw Error("Invalid inventory");for(const [resource,amount] of Object.entries(i.stock)){if(!next.transact([{type:"produce",inventory:i.id,resource,amount}]).ok)throw Error("Invalid stock");}}for(const h of data.reservations){if(!next.transact([{...h,type:"reserve"}]).ok)throw Error("Invalid reservation");}this.#inventories=next.#inventories;this.#holds=next.#holds;}
  snapshot(){return {inventories:[...this.#inventories].map(([id,i])=>({id,capacity:i.capacity,stock:Object.fromEntries(i.stock)})),reservations:[...this.#holds].map(([id,h])=>({id,...h}))};}
  available(id,resource){const i=this.#inventories.get(id);if(!i)return failure("UNKNOWN_INVENTORY",id);let n=i.stock.get(resource)??0;for(const h of this.#holds.values())if(h.inventory===id&&h.resource===resource)n-=h.amount;return success(n);}
  transact(operations){
