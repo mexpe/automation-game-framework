@@ -1,12 +1,13 @@
 import {success,failure} from "./actions.js";
 export class AgentEngine {
  #agents=new Map(); #tick=0; #busy=false; #current=null;
- constructor(sequences,world,events=null){this.sequences=sequences;this.world=world;this.events=events;}
+ constructor(sequences,world,events=null,logic=null){this.sequences=sequences;this.world=world;this.events=events;this.logic=logic;}
  add(id){if(typeof id!=="string"||!id.trim()||this.#agents.has(id))return failure("INVALID_AGENT","Invalid or duplicate agent");this.#agents.set(id,{id,status:"idle",run:null});return success(id);}
- assign(id,program,params={}){
+ assign(id,program,params={},kind="sequence") {
   const a=this.#agents.get(id);if(!a)return failure("UNKNOWN_AGENT",id);
   if(this.#current===id||["running","paused"].includes(a.status))return failure("AGENT_BUSY",id);
-  const result=this.sequences.start(program,{world:this.world,agentId:id},params);
+  const engine=kind==="sequence"?this.sequences:kind==="logic"?this.logic:null;if(!engine)return failure("UNKNOWN_PROGRAM_KIND",kind);
+  const result=engine.start(program,{world:this.world,agentId:id},params);
   if(!result.ok)return result;
   a.run=result.value;a.status="ready";return success(id);
  }
