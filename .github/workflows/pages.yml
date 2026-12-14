@@ -25,7 +25,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: |
           mkdir -p site
-          cp -r core web site/
+          cp -r core web games site/
           printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=web/"><a href="web/">Apri editor</a>' > site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
