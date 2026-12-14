@@ -1,0 +1,2 @@
+# Visual Editor v0.8 prototype
+Serve the repository root using python3 -m http.server 8000 and open http://localhost:8000/web/. The browser imports the actual core modules. Add, reorder and delete produce/consume actions, register immutable sequence versions, create agents and advance ticks. This is a minimal linear editor, not the final visual programming interface. Logic blocks, variable bindings, delegation UI, persistence and automated browser testing remain pending. No external dependencies.
