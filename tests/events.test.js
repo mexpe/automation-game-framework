@@ -1,0 +1,13 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {EventEngine} from "../core/events.js";
+import {ActionEngine,success} from "../core/actions.js";
+import {SequenceEngine} from "../core/sequences.js";
+import {AgentEngine} from "../core/agents.js";
+import {ResourceEngine} from "../core/resources.js";
+import {DelegationEngine} from "../core/delegation.js";
+test("FIFO and deferred delivery",()=>{const e=new EventEngine(),out=[];e.subscribe("x",v=>out.push(v.data));e.emit("x",1);e.emit("x",2);assert.deepEqual(out,[]);e.flush();assert.deepEqual(out,[1,2]);});
+test("listener failure isolated",()=>{const e=new EventEngine();let n=0;e.subscribe("x",()=>{throw Error("bad")});e.subscribe("x",()=>n++);e.emit("x");assert.equal(e.flush().errors.length,1);assert.equal(n,1);});
+test("event cascade bounded",()=>{const e=new EventEngine();e.subscribe("x",()=>e.emit("x"));e.emit("x");assert.deepEqual(e.flush(3),{processed:3,pending:1,errors:[]});});
+test("unsubscribe and isolated payload",()=>{const e=new EventEngine();const id=e.subscribe("x",()=>{throw Error("bad")});e.unsubscribe(id);let n;e.subscribe("x",v=>v.data.n=9);e.subscribe("*",v=>n=v.data.n);e.emit("x",{n:1});assert.equal(e.flush().errors.length,0);assert.equal(n,1);});
+test("autonomous hire assign start and work",()=>{const a=new ActionEngine(),s=new SequenceEngine(a),world={log:[]},events=new EventEngine(),g=new AgentEngine(s,world,events),r=new ResourceEngine(),d=new DelegationEngine(g,r);d.root("boss");r.add("boss");r.transact([{type:"produce",inventory:"boss",resource:"credits",amount:10}]);d.registerActions(a,{resource:"credits",amount:10});a.register({id:"work",parse:success,check:()=>success(null),execute:c=>{c.world.log.push(c.agentId);return success(null);}});s.register({id:"work",parameters:[],steps:[{action:"work"}]});s.register({id:"expand",parameters:[],steps:[{action:"delegation.hire",input:{id:"child"},saveAs:"child"},{action:"delegation.assign",input:{id:{$ref:"child"},program:"work"}},{action:"delegation.start",input:{id:{$ref:"child"}}}]});const completed=[];events.subscribe("agent.completed",e=>completed.push(e.data.id));g.assign("boss","expand");g.start("boss");g.tick();g.tick();g.tick();assert.deepEqual(world.log,[]);g.tick();assert.deepEqual(world.log,["child"]);assert.deepEqual(completed,["boss","child"]);});
