@@ -27,6 +27,9 @@ export class SequenceEngine {
   }
   this.#definitions.set(d.id,d);
  }
+ exportState(){return structuredClone([...this.#definitions.values()]);}
+ restoreState(data){const next=new SequenceEngine(this.actions);for(const d of data)next.register(d);this.#definitions=next.#definitions;}
+ restoreRun(data,context){const d=this.#definitions.get(data.id);if(!d)throw Error("Unknown saved sequence");const run=new SequenceRun(this.actions,d,context,new Map());run.restoreState(data);return run;}
  list(){return [...this.#definitions.keys()];}
  start(id,context,params={}){
   const d=this.#definitions.get(id);
@@ -39,6 +42,8 @@ export class SequenceEngine {
 class SequenceRun {
  #actions; #definition; #context; #vars; #index=0; #status="ready"; #error=null; #pending=null;
  constructor(actions,definition,context,vars){this.#actions=actions;this.#definition=definition;this.#context=context;this.#vars=vars;}
+ exportState(){return {...this.snapshot(),pending:structuredClone(this.#pending)};}
+ restoreState(d){if(!Number.isSafeInteger(d.completed)||d.completed<0||d.completed>this.#definition.steps.length||!["ready","running","completed","failed","stopped"].includes(d.status)||!d.variables||typeof d.variables!=="object"||Array.isArray(d.variables)|| (d.status==="completed")!==(d.completed===this.#definition.steps.length)|| (d.pending&&(!Number.isSafeInteger(d.pending.remaining)||d.pending.remaining<1||d.status!=="running")))throw Error("Invalid saved run");this.#index=d.completed;this.#status=d.status;this.#vars=new Map(Object.entries(structuredClone(d.variables)));this.#error=structuredClone(d.error);this.#pending=structuredClone(d.pending??null);}
  snapshot(){return {id:this.#definition.id,status:this.#status,completed:this.#index,total:this.#definition.steps.length,variables:structuredClone(Object.fromEntries(this.#vars)),error:structuredClone(this.#error),...(this.#pending?{remaining:this.#pending.remaining}:{})};}
  stop(){if(this.#status==="ready"||this.#status==="running")this.#status="stopped";this.#pending=null;return this.snapshot();}
  step(){
