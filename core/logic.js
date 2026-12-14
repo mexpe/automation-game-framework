@@ -23,36 +23,52 @@ export class LogicEngine {
   if(typeof d.id!=="string"||!d.id.trim()||this.#programs.has(d.id)||!Array.isArray(d.body)||!Array.isArray(d.parameters)||d.parameters.some(k=>typeof k!=="string"||!k.trim())||new Set(d.parameters).size!==d.parameters.length)throw Error("Invalid program");
   this.#programs.set(d.id,d);
  }
- run(id,context,params={},options={}){
+ list(){return [...this.#programs.keys()];}
+ start(id,context,params={},options={}){
+  const d=this.#programs.get(id);if(!d)return failure("UNKNOWN_PROGRAM",id);
+  if(!params||typeof params!=="object"||Array.isArray(params)||d.parameters.some(k=>!Object.hasOwn(params,k))||Object.keys(params).some(k=>!d.parameters.includes(k)))return failure("INVALID_PARAMETERS",id);
+  try{return success(new LogicRun(id,this.iterate(id,context,structuredClone(params),options)));}catch(e){return failure("INVALID_PARAMETERS",String(e));}
+ }
+ run(id,context,params={},options={}){const g=this.iterate(id,context,params,options);let s;do{s=g.next();}while(!s.done);return s.value;}
+ *iterate(id,context,params={},options={}){
   const {maxSteps=10000,maxDepth=32}=options;
   let steps=0;
   const tick=()=>{if(steps>=maxSteps)throw Error("Instruction budget exceeded");steps++;};
-  const invoke=(name,p,depth)=>{
+  const engine=this;
+  function* invoke(name,p,depth){
    if(depth>maxDepth)throw Error("Call depth exceeded");
-   const d=this.#programs.get(name);
+   const d=engine.#programs.get(name);
    if(!d)throw Error("Unknown program: "+name);
    if(!p||typeof p!=="object"||Array.isArray(p)||d.parameters.some(k=>!Object.hasOwn(p,k))||Object.keys(p).some(k=>!d.parameters.includes(k)))throw Error("Invalid parameters");
    const v=new Map(d.parameters.map(k=>[k,structuredClone(p[k])]));
    const save=(k,value)=>{if(typeof k!=="string"||!k.trim())throw Error("Invalid variable");v.set(k,structuredClone(value));};
-   const block=body=>{
+   function* block(body){
     if(!Array.isArray(body))throw Error("Invalid block");
     for(const s of body){
-     tick();
+     tick();yield steps;
      switch(s.type){
       case "set":save(s.name,evaluate(s.value,v));break;
-      case "action":{const result=this.actions.run(s.action,context,evaluate(s.input,v));if(!result.ok)throw Object.assign(Error(result.message),{actionCode:result.code});if(s.saveAs!==undefined)save(s.saveAs,result.value);break;}
-      case "if":block(evaluate(s.condition,v)?s.then:s.else??[]);break;
-      case "while":while(evaluate(s.condition,v)){tick();block(s.body);}break;
-      case "repeat":{const n=evaluate(s.count,v);if(!Number.isSafeInteger(n)||n<0)throw Error("Invalid repeat count");for(let i=0;i<n;i++){tick();block(s.body);}break;}
-      case "call":{const result=invoke(s.program,evaluate(s.params??{},v),depth+1);if(s.saveAs!==undefined)save(s.saveAs,result);break;}
+      case "action":{const result=engine.actions.run(s.action,context,evaluate(s.input,v));if(!result.ok)throw Object.assign(Error(result.message),{actionCode:result.code});if(s.saveAs!==undefined)save(s.saveAs,result.value);break;}
+      case "if":yield* block(evaluate(s.condition,v)?s.then:s.else??[]);break;
+      case "while":while(evaluate(s.condition,v)){tick();yield steps;yield* block(s.body);}break;
+      case "repeat":{const n=evaluate(s.count,v);if(!Number.isSafeInteger(n)||n<0)throw Error("Invalid repeat count");for(let i=0;i<n;i++){tick();yield steps;yield* block(s.body);}break;}
+      case "call":{const result=yield* invoke(s.program,evaluate(s.params??{},v),depth+1);if(s.saveAs!==undefined)save(s.saveAs,result);break;}
       default:throw Error("Unknown instruction: "+s.type);
      }
     }
    };
-   block(d.body);
+   yield* block(d.body);
    return d.output===undefined?Object.fromEntries(v):evaluate(d.output,v);
   };
-  try{if(!Number.isSafeInteger(maxSteps)||maxSteps<1||!Number.isSafeInteger(maxDepth)||maxDepth<1||maxDepth>64)throw Error("Invalid limits");return {...success(invoke(id,params,1)),steps};}
+  try{if(!Number.isSafeInteger(maxSteps)||maxSteps<1||!Number.isSafeInteger(maxDepth)||maxDepth<1||maxDepth>64)throw Error("Invalid limits");return {...success(yield* invoke(id,params,1)),steps};}
   catch(e){return {...failure(e.actionCode??"LOGIC_ERROR",String(e)),steps};}
  }
+}
+
+class LogicRun {
+ #id;#generator;#status="ready";#steps=0;#result=null;
+ constructor(id,generator){this.#id=id;this.#generator=generator;}
+ snapshot(){return {id:this.#id,status:this.#status,completed:this.#steps,total:null,result:structuredClone(this.#result)};}
+ step(){if(!["ready","running"].includes(this.#status))return this.snapshot();this.#status="running";const s=this.#generator.next();if(s.done){this.#result=s.value;this.#steps=s.value.steps;this.#status=s.value.ok?"completed":"failed";}else this.#steps=s.value;return this.snapshot();}
+ stop(){if(["ready","running"].includes(this.#status)){this.#generator.return();this.#status="stopped";}return this.snapshot();}
 }
