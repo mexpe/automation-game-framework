@@ -1,0 +1,2 @@
+# Farm demo — first integration milestone
+The farm module registers seven actions without changing core. Two agents can run the same parameterized cultivation sequence on distinct fields. Growth is a timed wait action, grain and money are shared simple counters. No seed costs, transport inventory, land purchase, hiring, farm persistence or autonomous expansion yet. This is a first slice, not the finished 1.0 release.
