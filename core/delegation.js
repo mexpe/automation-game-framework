@@ -22,6 +22,7 @@ export class DelegationEngine {
  start(parent,id){return this.#allowed(parent,id)?this.agents.start(id):failure("FORBIDDEN",id);}
  pause(parent,id){return this.#allowed(parent,id)?this.agents.pause(id):failure("FORBIDDEN",id);}
  stop(parent,id){return this.#allowed(parent,id)?this.agents.stop(id):failure("FORBIDDEN",id);}
+ restoreState(data){if(!Array.isArray(data)||data.length>this.maxAgents)throw Error("Invalid hierarchy");const next=new Map(),ids=new Set(this.agents.snapshot().agents.map(a=>a.id));for(const n of data){if(!ids.has(n.id)||next.has(n.id)||!Number.isSafeInteger(n.depth)||n.depth<0||n.depth>this.maxDepth)throw Error("Invalid node");next.set(n.id,{parent:n.parent,depth:n.depth});}for(const [id,n] of next){if(n.parent===null?n.depth!==0:!next.has(n.parent)||next.get(n.parent).depth+1!==n.depth)throw Error("Invalid parent");if([...next.values()].filter(x=>x.parent===id).length>this.maxChildren)throw Error("Child limit");}this.#nodes=next;}
  snapshot(){return [...this.#nodes].map(([id,n])=>({id,...n}));}
  registerActions(actions,cost){
   const parse=p=>p&&typeof p==="object"&&!Array.isArray(p)&&typeof p.id==="string"?success(p):failure("INVALID_PARAMS","Expected agent ID");
