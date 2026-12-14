@@ -1,0 +1,2 @@
+# Consolidation v0.10
+LogicEngine.start returns a resumable generator-backed run. AgentEngine accepts an optional fourth LogicEngine argument and assign accepts a fourth kind argument (sequence or logic). Each tick advances one generator checkpoint; control instructions and loop iterations consume checkpoints, and completion may require an extra tick. Existing synchronous run API remains. Generator stacks cannot be serialized; full persistence, timed actions, delegation of logic programs and declarative event rules remain pending. This is the first consolidation increment.
