@@ -37,16 +37,19 @@ export class SequenceEngine {
  }
 }
 class SequenceRun {
- #actions; #definition; #context; #vars; #index=0; #status="ready"; #error=null;
+ #actions; #definition; #context; #vars; #index=0; #status="ready"; #error=null; #pending=null;
  constructor(actions,definition,context,vars){this.#actions=actions;this.#definition=definition;this.#context=context;this.#vars=vars;}
- snapshot(){return {id:this.#definition.id,status:this.#status,completed:this.#index,total:this.#definition.steps.length,variables:structuredClone(Object.fromEntries(this.#vars)),error:structuredClone(this.#error)};}
- stop(){if(this.#status==="ready"||this.#status==="running")this.#status="stopped";return this.snapshot();}
+ snapshot(){return {id:this.#definition.id,status:this.#status,completed:this.#index,total:this.#definition.steps.length,variables:structuredClone(Object.fromEntries(this.#vars)),error:structuredClone(this.#error),...(this.#pending?{remaining:this.#pending.remaining}:{})};}
+ stop(){if(this.#status==="ready"||this.#status==="running")this.#status="stopped";this.#pending=null;return this.snapshot();}
  step(){
   if(this.#status!=="ready"&&this.#status!=="running")return this.snapshot();
   this.#status="running";
   const s=this.#definition.steps[this.#index];
   try{
-   const result=this.#actions.run(s.action,this.#context,resolve(s.input,this.#vars));
+   if(!this.#pending){const input=resolve(s.input,this.#vars);const d=this.#actions.duration(s.action,this.#context,input);if(!d.ok){this.#error={code:d.code,message:d.message,step:this.#index};this.#status="failed";return this.snapshot();}this.#pending={input,remaining:d.value};}
+   if(--this.#pending.remaining>0)return this.snapshot();
+   const input=this.#pending.input;this.#pending=null;
+   const result=this.#actions.run(s.action,this.#context,input);
    if(!result.ok){this.#error={code:result.code,message:result.message,step:this.#index};this.#status="failed";return this.snapshot();}
    if(s.saveAs!==undefined)this.#vars.set(s.saveAs,structuredClone(result.value));
    this.#index++;
