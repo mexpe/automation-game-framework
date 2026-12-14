@@ -48,7 +48,7 @@ export class LogicEngine {
      tick();yield steps;
      switch(s.type){
       case "set":save(s.name,evaluate(s.value,v));break;
-      case "action":{const result=engine.actions.run(s.action,context,evaluate(s.input,v));if(!result.ok)throw Object.assign(Error(result.message),{actionCode:result.code});if(s.saveAs!==undefined)save(s.saveAs,result.value);break;}
+      case "action":{const input=evaluate(s.input,v);const d=engine.actions.duration(s.action,context,input);if(!d.ok)throw Object.assign(Error(d.message),{actionCode:d.code});for(let remaining=d.value-1;remaining>0;remaining--)yield {steps,remaining};const result=engine.actions.run(s.action,context,input);if(!result.ok)throw Object.assign(Error(result.message),{actionCode:result.code});if(s.saveAs!==undefined)save(s.saveAs,result.value);break;}
       case "if":yield* block(evaluate(s.condition,v)?s.then:s.else??[]);break;
       case "while":while(evaluate(s.condition,v)){tick();yield steps;yield* block(s.body);}break;
       case "repeat":{const n=evaluate(s.count,v);if(!Number.isSafeInteger(n)||n<0)throw Error("Invalid repeat count");for(let i=0;i<n;i++){tick();yield steps;yield* block(s.body);}break;}
@@ -66,9 +66,9 @@ export class LogicEngine {
 }
 
 class LogicRun {
- #id;#generator;#status="ready";#steps=0;#result=null;
+ #id;#generator;#status="ready";#steps=0;#result=null;#remaining=null;
  constructor(id,generator){this.#id=id;this.#generator=generator;}
- snapshot(){return {id:this.#id,status:this.#status,completed:this.#steps,total:null,result:structuredClone(this.#result)};}
- step(){if(!["ready","running"].includes(this.#status))return this.snapshot();this.#status="running";const s=this.#generator.next();if(s.done){this.#result=s.value;this.#steps=s.value.steps;this.#status=s.value.ok?"completed":"failed";}else this.#steps=s.value;return this.snapshot();}
- stop(){if(["ready","running"].includes(this.#status)){this.#generator.return();this.#status="stopped";}return this.snapshot();}
+ snapshot(){return {id:this.#id,status:this.#status,completed:this.#steps,total:null,result:structuredClone(this.#result),...(this.#remaining!==null?{remaining:this.#remaining}:{})};}
+ step(){if(!["ready","running"].includes(this.#status))return this.snapshot();this.#status="running";const s=this.#generator.next();if(s.done){this.#result=s.value;this.#steps=s.value.steps;this.#status=s.value.ok?"completed":"failed";}else {this.#steps=typeof s.value==="number"?s.value:s.value.steps;this.#remaining=typeof s.value==="number"?null:s.value.remaining;}if(s.done)this.#remaining=null;return this.snapshot();}
+ stop(){if(["ready","running"].includes(this.#status)){this.#generator.return();this.#remaining=null;this.#status="stopped";}return this.snapshot();}
 }
