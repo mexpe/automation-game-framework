@@ -1,0 +1,7 @@
+import {success,failure} from "./actions.js";
+export class PersistenceEngine {
+ #modules=new Map();
+ register(id,adapter){if(typeof id!=="string"||!id.trim()||this.#modules.has(id)||typeof adapter.capture!=="function"||typeof adapter.restore!=="function"||typeof adapter.validate!=="function")throw Error("Invalid persistence adapter");this.#modules.set(id,adapter);}
+ save(){try{const modules=Object.fromEntries([...this.#modules].map(([id,a])=>[id,a.capture()]));return success(JSON.stringify({format:"agf",version:1,modules}));}catch(e){return failure("SAVE_FAILED",String(e));}}
+ load(raw){let previous;const attempted=[];try{const d=JSON.parse(raw);if(d.format!=="agf"||d.version!==1||!d.modules||typeof d.modules!=="object"||Array.isArray(d.modules)||Object.keys(d.modules).length!==this.#modules.size)throw Error("Unsupported save");for(const [id,a] of this.#modules){if(!Object.hasOwn(d.modules,id)||a.validate(d.modules[id])!==true)throw Error("Invalid module: "+id);}previous=new Map([...this.#modules].map(([id,a])=>[id,structuredClone(a.capture())]));for(const [id,a] of this.#modules){attempted.push(id);a.restore(structuredClone(d.modules[id]));}return success(null);}catch(e){const errors=[];for(const id of attempted.reverse()){try{this.#modules.get(id).restore(previous.get(id));}catch(err){errors.push(String(err));}}return failure(errors.length?"ROLLBACK_FAILED":"LOAD_FAILED",String(e)+(errors.length?"; "+errors.join("; "):""));}}
+}
