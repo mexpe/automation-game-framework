@@ -1,5 +1,5 @@
 import {galaxyId,systemId,indexSystem} from './entities.js?v=0.25.1';
-import {types,random,stellarClass} from './universe.js?v=0.22.0';
+import {generate,types,random,stellarClass} from './universe.js?v=0.22.0';
 import {createAsteroids,createSystem,orbitPoint,stellarPosition,starRadius as modelStarRadius,innerOrbit as modelInnerOrbit,minorPosition as modelMinorPosition} from './system-model.js?v=0.25.1';
 import {createShip,advanceShip} from './simulation.js?v=0.25.0';
 const $=s=>document.querySelector(s),cv=$('#map'),c=cv.getContext('2d'),portrait=$('#portrait').getContext('2d'),T=Math.PI*2;
