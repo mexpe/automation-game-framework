@@ -17,10 +17,14 @@ overlays.register('orbits',{enabled:true,canvas:({s})=>{c.strokeStyle='#7d92aa61
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,k)=>a+(b-a)*k;
 let ship=createShip(),follow=false;
 const spaceActions=createSpaceActions();
-function command(id,input){const result=spaceActions.run(id,{ship,local:!galactic&&sys.seed===(mpHome?.seed??homeSeed)},input);if(!result.ok)$('#flight').textContent=result.message;return result}
+let mpMotion=null,mpClock=0;
+function command(id,input){if(mpShipId){const local=!galactic&&sys.seed===mpHome?.seed;const ok=local&&!!mpMotion&&!!window.capsuleMPSend?.(id==='ship.stop'?{type:'stop'}:{type:'move',x:input?.x,y:input?.y});return {ok};}const result=spaceActions.run(id,{ship,local:!galactic&&sys.seed===(mpHome?.seed??homeSeed)},input);if(!result.ok)$('#flight').textContent=result.message;return result}
 function resetShip(){ship=createShip();ship.id=mpShipId||'universe:'+homeSeed+'/ship:0';follow=false}
 function shadow(){const d2=ship.x**2+ship.y**2;if(!d2)return false;return sys.planets.some(p=>{const [x,y]=pos(p),v=y/.6,k=(x*ship.x+v*ship.y)/d2;return k>0&&k<1&&Math.hypot(x-k*ship.x,v-k*ship.y)<p.size})}
-function fly(dt){advanceShip(ship,dt)}
+function fly(dt){if(!mpShipId)advanceShip(ship,dt)}
+function sampleMP(){if(!mpMotion||galactic||sys.seed!==mpHome?.seed)return;const m=mpMotion,k=m.end<=m.start?1:clamp((performance.now()+mpClock-m.start)/(m.end-m.start),0,1);ship.x=m.x+(m.tx-m.x)*k;ship.y=m.y+(m.ty-m.y)*k;ship.a=m.a;ship.moving=k<1;ship.target=ship.moving?{x:m.tx,y:m.ty}:null;}
+window.addEventListener('capsule-mp-motion',e=>{mpMotion=e.detail.motion;mpClock=e.detail.serverTime-performance.now();sampleMP()});
+
 function drawShip(){
 const dark=shadow(),x=ship.x,y=ship.y*.6;
 c.save();c.translate(x,y);c.scale(.05,.05);c.rotate(ship.a);
@@ -240,16 +244,17 @@ $('#inspect-close').onclick=()=>$('#inspector').close();
 newUniverse(homeSeed);
 function joinMultiplayer(m){
  if(!m||!Number.isInteger(m.spawnIndex)||typeof m.shipId!=='string')return;
- mpHome=null;mpShipId=m.shipId;newUniverse(m.galaxySeed);
+ mpMotion=null;mpHome=null;mpShipId=m.shipId;newUniverse(m.galaxySeed);
  mpHome=overviewStars[m.spawnIndex%overviewStars.length];
  galaxy=overviewStars.slice();enterSystem(galaxy.findIndex(p=>p.slot===mpHome.slot));
  ship.x=sys.minors.extent+120;ship.y=0;ship.moving=false;ship.target=null;
  homeShip={...ship};homeTime=t;entityRegistry=indexSystem(sys,activeAsteroids,ship);
  $('#load').disabled=true;$('#random').disabled=true;$('#seed').disabled=true;
- $('#ship').click();details();
+ $('#ship').click();details();window.capsuleMPSend?.({type:'spawn',x:ship.x,y:ship.y});
 }
 window.addEventListener('capsule-mp-join',e=>joinMultiplayer(e.detail));
 if(window.capsuleMPWelcome)joinMultiplayer(window.capsuleMPWelcome);
 requestAnimationFrame(draw);
+setInterval(sampleMP,25);
 setInterval(()=>simulationClock.advance(performance.now(),!paused&&!galactic&&!document.hidden,dt=>{t+=dt;if(sys.seed===(mpHome?.seed??homeSeed))fly(dt)}),25);
 document.addEventListener('visibilitychange',()=>simulationClock.reset());
