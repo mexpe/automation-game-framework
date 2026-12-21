@@ -1,6 +1,6 @@
 const panel=document.createElement("div");
 panel.style.cssText="position:fixed;inset:0;pointer-events:auto;touch-action:auto;overflow:auto;z-index:2147483647;background:#080e19f5;color:#e5edf8;display:grid;place-items:center;font:16px system-ui";
-panel.innerHTML='<form style="width:min(85vw,340px);display:grid;gap:14px"><h1>Capsule Galaxy MP 0.1</h1><label for="mp-nick">Nickname</label><input id="mp-nick" required minlength="2" maxlength="24" autocomplete="nickname" style="padding:12px;font:inherit;width:100%;pointer-events:auto;touch-action:auto"><button style="padding:12px;font:inherit">Entra nella galassia</button><output role="status" aria-live="polite"></output><small>MP 0.1.1 · Test di connessione: movimento ancora locale.</small></form>';
+panel.innerHTML='<form style="width:min(85vw,340px);display:grid;gap:14px"><h1>Capsule Galaxy MP 0.2</h1><label for="mp-nick">Nickname</label><input id="mp-nick" required minlength="2" maxlength="24" autocomplete="nickname" style="padding:12px;font:inherit;width:100%;pointer-events:auto;touch-action:auto"><button style="padding:12px;font:inherit">Entra nella galassia</button><output role="status" aria-live="polite"></output><small>MP 0.2 · Navicella personale · movimento ancora locale.</small></form>';
 document.body.append(panel);
 const form=panel.querySelector("form"),input=panel.querySelector("input"),status=panel.querySelector("output"),button=panel.querySelector("button");
 const badge=document.createElement("div");
@@ -13,9 +13,9 @@ form.addEventListener("submit",event=>{
  socket=new WebSocket("wss://capsule-galaxy-server.mattia-expert.workers.dev/ws");
  const current=socket;
  const timeout=setTimeout(()=>{if(!joined&&socket===current){status.textContent="Timeout di connessione";current.close();}},12000);
- current.onopen=()=>current.send(JSON.stringify({type:"join",nickname:nick}));
+ current.onopen=()=>current.send(JSON.stringify({type:"join",nickname:nick,test:new URLSearchParams(location.search).get("test")==="1"}));
  current.onmessage=event=>{let m;try{m=JSON.parse(event.data)}catch{return}
- if(m.type==="welcome"){clearTimeout(timeout);joined=true;panel.hidden=true;panel.style.display="none";badge.hidden=false;badge.textContent=m.nickname+" · Connesso";}
+ if(m.type==="welcome"){if(!Number.isInteger(m.spawnIndex)||!m.shipId){status.textContent="Server non ancora aggiornato a MP 0.2";current.close();return;}window.capsuleMPWelcome=m;window.dispatchEvent(new CustomEvent("capsule-mp-join",{detail:m}));clearTimeout(timeout);joined=true;panel.hidden=true;panel.style.display="none";badge.hidden=false;badge.textContent=m.nickname+" · Connesso";}
  if(m.type==="presence"&&joined)badge.textContent=nick+" · Online: "+m.online;
  if(m.type==="error"){status.textContent=m.error;current.close();}
  };
