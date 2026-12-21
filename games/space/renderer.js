@@ -272,7 +272,8 @@ function joinMultiplayer(m){
  ship.x=sys.minors.extent+120;ship.y=0;ship.moving=false;ship.target=null;
  homeShip={...ship};homeTime=t;entityRegistry=indexSystem(sys,activeAsteroids,ship);
  $('#load').disabled=true;$('#random').disabled=true;$('#seed').disabled=true;
- $('#ship').click();details();window.capsuleMPSend?.({type:'spawn',x:ship.x,y:ship.y});
+ if(m.motion){mpMotion=m.motion;mpClock=m.serverTime-performance.now();sampleMP();homeShip={...ship};window.capsuleMPSend?.({type:'sync'});}else window.capsuleMPSend?.({type:'spawn',x:ship.x,y:ship.y});
+ $('#ship').click();details();
 }
 window.addEventListener('capsule-mp-join',e=>joinMultiplayer(e.detail));
 if(window.capsuleMPWelcome)joinMultiplayer(window.capsuleMPWelcome);
