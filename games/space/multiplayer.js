@@ -1,0 +1,24 @@
+const panel=document.createElement("section");
+panel.style.cssText="position:fixed;inset:0;z-index:2147483647;background:#080e19f5;color:#e5edf8;display:grid;place-items:center;font:16px system-ui";
+panel.innerHTML='<form style="width:min(85vw,340px);display:grid;gap:14px"><h1>Capsule Galaxy MP 0.1</h1><label for="mp-nick">Nickname</label><input id="mp-nick" required minlength="2" maxlength="24" autocomplete="nickname" style="padding:12px;font:inherit"><button style="padding:12px;font:inherit">Entra nella galassia</button><output role="status" aria-live="polite"></output><small>Test di connessione: movimento ancora locale.</small></form>';
+document.body.append(panel);
+const form=panel.querySelector("form"),input=panel.querySelector("input"),status=panel.querySelector("output"),button=panel.querySelector("button");
+const badge=document.createElement("div");
+badge.style.cssText="position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:10000;background:#101b2a;color:#e5edf8;padding:6px 12px;border-radius:8px;font:12px system-ui;pointer-events:none";
+badge.hidden=true;document.body.append(badge);
+let socket,joined=false,nick="";
+form.addEventListener("submit",event=>{
+ event.preventDefault();if(socket && socket.readyState<2)return;
+ nick=input.value.trim();button.disabled=true;status.textContent="Connessione...";
+ socket=new WebSocket("wss://capsule-galaxy-server.mattia-expert.workers.dev/ws");
+ const current=socket;
+ const timeout=setTimeout(()=>{if(!joined&&socket===current){status.textContent="Timeout di connessione";current.close();}},12000);
+ current.onopen=()=>current.send(JSON.stringify({type:"join",nickname:nick}));
+ current.onmessage=event=>{let m;try{m=JSON.parse(event.data)}catch{return}
+ if(m.type==="welcome"){clearTimeout(timeout);joined=true;panel.hidden=true;panel.style.display="none";badge.hidden=false;badge.textContent=m.nickname+" · Connesso";}
+ if(m.type==="presence"&&joined)badge.textContent=nick+" · Online: "+m.online;
+ if(m.type==="error"){status.textContent=m.error;current.close();}
+ };
+ current.onerror=()=>{status.textContent="Errore di connessione al server";};
+ current.onclose=()=>{clearTimeout(timeout);if(joined){joined=false;panel.hidden=false;panel.style.display="grid";badge.hidden=true;status.textContent="Disconnesso. Accedi nuovamente.";}else if(status.textContent==="Connessione...")status.textContent="Connessione chiusa";button.disabled=false;};
+});
