@@ -252,10 +252,39 @@ initCosmos();cluster=makeCluster(homeSeed);galaxy=makeGalaxy(homeSeed);load(home
 setInterval(()=>simulationClock.advance(performance.now(),!paused&&!galactic&&!document.hidden,dt=>{t+=dt;if(sys.seed===homeSeed)fly(dt)}),25);
 document.addEventListener('visibilitychange',()=>simulationClock.reset());
 
-// Read-only spatial diagnostics; provisional scale, no simulation changes.
+// Read-only spatial display; simulation remains unchanged.
 const spatialButton=document.createElement('button');spatialButton.textContent='Coordinate';spatialButton.style.cssText='position:fixed;right:8px;top:8px;z-index:1000;pointer-events:auto';document.body.append(spatialButton);
-const spatialPanel=document.createElement('pre');spatialPanel.style.cssText='position:fixed;top:48px;right:8px;max-width:90vw;max-height:45vh;overflow:auto;background:#101b2c;color:#fff;padding:10px;border:1px solid #789;border-radius:8px;z-index:1000;font:11px monospace;white-space:pre-wrap;pointer-events:auto';spatialPanel.hidden=true;document.body.append(spatialPanel);spatialButton.onclick=()=>{spatialPanel.hidden=!spatialPanel.hidden;};
-const LY=9460730472580800000n, LOCAL=1000000000;
+const spatialPanel=document.createElement('div');spatialPanel.style.cssText='position:fixed;top:48px;right:8px;width: min(320px,90vw);box-sizing:border-box;max-height:45vh;overflow:auto;background:#101b2c;color:#fff;padding:10px;border:1px solid #789;border-radius:8px;z-index:1000;font:12px system-ui;pointer-events:auto';spatialPanel.hidden=true;document.body.append(spatialPanel);
+const spatialMode=document.createElement('select');for(const [v,l] of [['auto','Scala automatica'],['universe','Universo'],['super','Superammasso'],['cluster','Ammasso'],['galaxy','Galassia'],['sector','Settore'],['local','Sistema']])spatialMode.add(new Option(l,v));
+const spatialSubject=document.createElement('select');spatialSubject.add(new Option('Oggetto osservato','view'));spatialSubject.add(new Option('Navicella','ship'));
+const spatialOutput=document.createElement('pre');spatialOutput.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:12px monospace;margin:8px 0';
+const spatialDetails=document.createElement('details'),spatialSummary=document.createElement('summary'),spatialRaw=document.createElement('pre');spatialSummary.textContent='Dati tecnici';spatialRaw.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:10px monospace';spatialDetails.append(spatialSummary,spatialRaw);spatialPanel.append(spatialMode,spatialSubject,spatialOutput,spatialDetails);spatialButton.onclick=()=>{spatialPanel.hidden=!spatialPanel.hidden;};
+const LY=9460730472580800000n,LOCAL=1000000000,ZERO=spatial.axis(0n),SECTOR_MM=25n*LY;
+const spatialTest=spatial.selfTest();
 function spatialVector(p,scale){return ['x','y','z'].map(k=>BigInt(Math.round((p?.[k]||0)*Number(scale))));}
-function spatialOrigin(){let p=[spatial.axis(0n),spatial.axis(0n),spatial.axis(0n)];for(const [node,scale] of [[web[superIndex],LY*1000000n],[superNodes[localClusterIndex],LY*10000n],[cluster[clusterIndex],LY*1000n]]){const v=spatialVector(node,scale);p=p.map((a,i)=>spatial.add(a,v[i]));}return p;}
-setInterval(()=>{if(spatialPanel.hidden)return;try{const star=galactic?(!clusterMode&&!cosmicLevel?galaxy[gselected]:null):(currentSystemStar?.seed===sys.seed?currentSystemStar:galaxy.find(p=>p.seed===sys.seed));if(!star){spatialPanel.textContent='Seleziona un sistema stellare per le coordinate.';return;}const local=!galactic&&sys.seed===homeSeed?[ship.x,0,ship.y]:[0,0,0];const g=spatialVector(star,LY).map(spatial.axis);const p=spatial.fromLocal(g,local,LOCAL);const o=spatialOrigin();const u=p.map((a,i)=>spatial.add(o[i],spatial.delta(a,spatial.axis(0n))));const fmt=(v,scale)=>v.map(a=>(Number(spatial.delta(a,spatial.axis(0n)))/Number(scale)).toFixed(6)).join(' / ');spatialPanel.textContent=['EXP 0.3 · '+(spatial.selfTest()?'Test matematico OK':'ERRORE TEST'),!galactic&&sys.seed===homeSeed?'Navicella':'Sistema osservato','X / Y / Z','Universo (al): '+fmt(u,LY),'Galassia (al): '+fmt(p,LY),'Settore 25 al: '+spatial.sector(p,25n*LY).join(' / '),'Locale (km): '+local.map(v=>v*1000).join(' / '),'Scala sperimentale: 1 unità locale = 1000 km','Cella esatta X: '+u[0].cell,'Offset X (mm): '+u[0].offset].join('\n');}catch(e){spatialPanel.textContent='Spatial: '+e.message;}},250);
+function spatialOrigin(nodes){let p=[ZERO,ZERO,ZERO];for(const [node,scale] of nodes){const v=spatialVector(node,scale);p=p.map((a,i)=>spatial.add(a,v[i]));}return p;}
+function spatialCombine(a,b){return a.map((v,i)=>spatial.add(v,spatial.delta(b[i],ZERO)));}
+function spatialFmt(v,scale,digits=3){return v.map(a=>{const n=Number(spatial.delta(a,ZERO))/Number(scale);return (Math.abs(n)<.5*10**(-digits)?0:n).toLocaleString('it-IT',{maximumFractionDigits:digits,useGrouping:true});}).join(' / ');}
+let spatialHome=null;
+function spatialRefresh(){try{
+const homeActive=!galactic&&sys.seed===homeSeed;
+if(homeActive){const st=currentSystemStar?.seed===sys.seed?currentSystemStar:galaxy.find(p=>p.seed===sys.seed);if(st)spatialHome={seed:homeSeed,star:st,nodes:[[web[superIndex],LY*1000000n],[superNodes[localClusterIndex],LY*10000n],[cluster[clusterIndex],LY*1000n]],local:[ship.x,0,ship.y]};}
+if(spatialPanel.hidden)return;
+const wantShip=spatialSubject.value==='ship';
+let nodes=[[web[superIndex],LY*1000000n],[superNodes[localClusterIndex],LY*10000n],[cluster[clusterIndex],LY*1000n]],star=null,local=[0,0,0],label='Sistema osservato',depth=3;
+if(wantShip){if(!spatialHome||spatialHome.seed!==homeSeed){spatialOutput.textContent='Posizione nave non ancora disponibile. Rientra nel sistema di origine.';spatialRaw.textContent='';return;}({nodes,star,local}=spatialHome);label='Navicella';}
+else if(!galactic){star=currentSystemStar?.seed===sys.seed?currentSystemStar:galaxy.find(p=>p.seed===sys.seed);if(homeActive){local=[ship.x,0,ship.y];label='Navicella nel sistema';}}
+else if(cosmicLevel===2){nodes=[[web[cosmicSelected],LY*1000000n]];depth=1;label='Superammasso osservato';}
+else if(cosmicLevel===1){nodes=nodes.slice(0,1).concat([[superNodes[cosmicSelected],LY*10000n]]);depth=2;label='Ammasso osservato';}
+else if(clusterMode){nodes=nodes.slice(0,2).concat([[cluster[clusterSelected],LY*1000n]]);label='Galassia osservata';}
+else{star=galaxy[gselected];}
+if(!wantShip&&galactic&&((cosmicLevel===2&&!web[cosmicSelected])||(cosmicLevel===1&&!superNodes[cosmicSelected])||(clusterMode&&!cluster[clusterSelected])||(!cosmicLevel&&!clusterMode&&!star))){spatialOutput.textContent='Seleziona un oggetto sulla mappa.';spatialRaw.textContent='';return;}
+const g=star?spatial.fromLocal(spatialVector(star,LY).map(spatial.axis),local,LOCAL):[ZERO,ZERO,ZERO];
+const u=spatialCombine(spatialOrigin(nodes),g),su=spatialCombine(spatialOrigin(nodes.slice(1)),g),cl=spatialCombine(spatialOrigin(nodes.slice(2)),g);
+const ids=spatial.sector(g,SECTOR_MM),inside=g.map((a,i)=>spatial.axis(spatial.delta(a,ZERO)-BigInt(ids[i])*SECTOR_MM));
+let mode=spatialMode.value;if(mode==='auto')mode=cosmicLevel===2?'universe':cosmicLevel===1?'super':clusterMode?'cluster':galactic?(gzoom>=3?'sector':'galaxy'):zoom<BRIDGE_MAX?'sector':'local';
+const rows={universe:['Universo (milioni di al)',spatialFmt(u,LY*1000000n)],super:['Superammasso (10.000 al)',spatialFmt(su,LY*10000n)],cluster:['Ammasso (1.000 al)',spatialFmt(cl,LY*1000n)],galaxy:['Galassia (al)',star?spatialFmt(g,LY):'Non applicabile'],sector:['Interno settore (al)',star?spatialFmt(inside,LY):'Non applicabile'],local:['Sistema (km)',star?local.map(v=>(v*1000).toLocaleString('it-IT',{maximumFractionDigits:3})).join(' / '):'Non applicabile']};
+const row=rows[mode];spatialOutput.textContent=[label,row[0],'X / Y / Z',row[1],star?'Settore: '+ids.join(' : '):'',star?'Sistema: '+star.slot:'',spatialTest?'Test matematico OK':'ERRORE TEST'].filter(Boolean).join('\n');
+spatialRaw.textContent=['EXP 0.3.2 · scale provvisorie',...Object.values(rows).map(r=>r.join(': ')),...u.map((a,i)=>['X','Y','Z'][i]+' cella: '+a.cell+' / offset mm: '+a.offset)].join('\n');
+}catch(e){spatialOutput.textContent='Spatial: '+e.message;spatialRaw.textContent='';}}
+spatialRefresh();setInterval(spatialRefresh,250);
