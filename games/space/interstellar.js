@@ -1,0 +1,6 @@
+// Deterministic sparse deep-space cells, coordinates in light years.
+export const SIZE=5;
+function rng(seed){let s=seed>>>0;return ()=>{s=(s+0x6d2b79f5)>>>0;let t=Math.imul(s^(s>>>15),1|s);t^=t+Math.imul(t^(t>>>7),61|t);return ((t^(t>>>14))>>>0)/4294967296;};}
+export function cell(seed,x,y,z){const r=rng((seed^Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791))>>>0);if(r()>.12)return [];const kind=['Pianeta errante','Asteroide isolato','Corpo ghiacciato'][Math.floor(r()*3)];return [{id:'deep:'+x+':'+y+':'+z,x:(x+r())*SIZE,y:(y+r())*SIZE,z:(z+r())*SIZE,kind,color:kind==='Pianeta errante'?'#667b98':kind==='Corpo ghiacciato'?'#9bbbd0':'#9b8876'}];}
+export function nearby(seed,p,radius){const out=[];for(let x=Math.floor((p.x-radius)/SIZE);x<=Math.floor((p.x+radius)/SIZE);x++)for(let y=Math.floor((p.y-radius)/SIZE);y<=Math.floor((p.y+radius)/SIZE);y++)for(let z=Math.floor((p.z-radius)/SIZE);z<=Math.floor((p.z+radius)/SIZE);z++)for(const o of cell(seed,x,y,z))if(Math.hypot(o.x-p.x,o.y-p.y,o.z-p.z)<=radius)out.push(o);return out;}
+export function selfTest(){const p={x:-3,y:0,z:7};return JSON.stringify(nearby(42,p,15))===JSON.stringify(nearby(42,p,15))&&nearby(42,p,15).every(o=>Math.hypot(o.x-p.x,o.y-p.y,o.z-p.z)<=15);}
