@@ -1,3 +1,4 @@
+import * as spatial from '../../core/spatial.js?v=0.3';
 import {SimulationClock} from './clock.js?v=0.25.6';
 import {createSpaceActions} from './commands.js?v=0.25.5';
 import {OverlayRegistry} from './overlays.js?v=0.25.4';
@@ -250,3 +251,11 @@ $('#inspect-close').onclick=()=>$('#inspector').close();
 initCosmos();cluster=makeCluster(homeSeed);galaxy=makeGalaxy(homeSeed);load(homeSeed);requestAnimationFrame(draw);
 setInterval(()=>simulationClock.advance(performance.now(),!paused&&!galactic&&!document.hidden,dt=>{t+=dt;if(sys.seed===homeSeed)fly(dt)}),25);
 document.addEventListener('visibilitychange',()=>simulationClock.reset());
+
+// Read-only spatial diagnostics; provisional scale, no simulation changes.
+const spatialButton=document.createElement('button');spatialButton.textContent='Coordinate';spatialButton.style.cssText='position:fixed;right:8px;top:8px;z-index:1000;pointer-events:auto';document.body.append(spatialButton);
+const spatialPanel=document.createElement('pre');spatialPanel.style.cssText='position:fixed;top:48px;right:8px;max-width:90vw;max-height:45vh;overflow:auto;background:#101b2c;color:#fff;padding:10px;border:1px solid #789;border-radius:8px;z-index:1000;font:11px monospace;white-space:pre-wrap;pointer-events:auto';spatialPanel.hidden=true;document.body.append(spatialPanel);spatialButton.onclick=()=>{spatialPanel.hidden=!spatialPanel.hidden;};
+const LY=9460730472580800000n, LOCAL=1000000000;
+function spatialVector(p,scale){return ['x','y','z'].map(k=>BigInt(Math.round((p?.[k]||0)*Number(scale))));}
+function spatialOrigin(){let p=[spatial.axis(0n),spatial.axis(0n),spatial.axis(0n)];for(const [node,scale] of [[web[superIndex],LY*1000000n],[superNodes[localClusterIndex],LY*10000n],[cluster[clusterIndex],LY*1000n]]){const v=spatialVector(node,scale);p=p.map((a,i)=>spatial.add(a,v[i]));}return p;}
+setInterval(()=>{if(spatialPanel.hidden)return;try{const star=galactic?(!clusterMode&&!cosmicLevel?galaxy[gselected]:null):(currentSystemStar?.seed===sys.seed?currentSystemStar:galaxy.find(p=>p.seed===sys.seed));if(!star){spatialPanel.textContent='Seleziona un sistema stellare per le coordinate.';return;}const local=!galactic&&sys.seed===homeSeed?[ship.x,0,ship.y]:[0,0,0];const g=spatialVector(star,LY).map(spatial.axis);const p=spatial.fromLocal(g,local,LOCAL);const o=spatialOrigin();const u=p.map((a,i)=>spatial.add(o[i],spatial.delta(a,spatial.axis(0n))));const fmt=(v,scale)=>v.map(a=>(Number(spatial.delta(a,spatial.axis(0n)))/Number(scale)).toFixed(6)).join(' / ');spatialPanel.textContent=['EXP 0.3 · '+(spatial.selfTest()?'Test matematico OK':'ERRORE TEST'),!galactic&&sys.seed===homeSeed?'Navicella':'Sistema osservato','X / Y / Z','Universo (al): '+fmt(u,LY),'Galassia (al): '+fmt(p,LY),'Settore 25 al: '+spatial.sector(p,25n*LY).join(' / '),'Locale (km): '+local.map(v=>v*1000).join(' / '),'Scala sperimentale: 1 unità locale = 1000 km','Cella esatta X: '+u[0].cell,'Offset X (mm): '+u[0].offset].join('\n');}catch(e){spatialPanel.textContent='Spatial: '+e.message;}},250);
