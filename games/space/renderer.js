@@ -21,7 +21,7 @@ let mpMotion=null,mpClock=0,mpRate=1,mpEpoch=0,mpAnchor=0;
 function updateMPClock(m){mpClock=m.serverTime;mpAnchor=performance.now();mpRate=m.rate;mpEpoch=m.epoch;}
 function mpNow(){return mpClock+(performance.now()-mpAnchor)*mpRate;}
 window.addEventListener('capsule-mp-clock',e=>updateMPClock(e.detail));
-function command(id,input){if(mpShipId){const local=!galactic&&sys.seed===mpHome?.seed;const ok=local&&!!mpMotion&&!!window.capsuleMPSend?.(id==='ship.stop'?{type:'stop'}:{type:'move',x:input?.x,y:input?.y});return {ok};}const result=spaceActions.run(id,{ship,local:!galactic&&sys.seed===(mpHome?.seed??homeSeed)},input);if(!result.ok)$('#flight').textContent=result.message;return result}
+function command(id,input){if(mpShipId){const local=!mpTravel&&!galactic&&sys.seed===mpHome?.seed;const ok=local&&!!mpMotion&&!!window.capsuleMPSend?.(id==='ship.stop'?{type:'stop'}:{type:'move',x:input?.x,y:input?.y});return {ok};}const result=spaceActions.run(id,{ship,local:!galactic&&sys.seed===(mpHome?.seed??homeSeed)},input);if(!result.ok)$('#flight').textContent=result.message;return result}
 function resetShip(){ship=createShip();ship.id=mpShipId||'universe:'+homeSeed+'/ship:0';follow=false}
 function shadow(){const d2=ship.x**2+ship.y**2;if(!d2)return false;return sys.planets.some(p=>{const [x,y]=pos(p),v=y/.6,k=(x*ship.x+v*ship.y)/d2;return k>0&&k<1&&Math.hypot(x-k*ship.x,v-k*ship.y)<p.size})}
 function fly(dt){if(!mpShipId)advanceShip(ship,dt)}
@@ -267,15 +267,23 @@ $('#inspect-refresh').onclick=inspectorRows;
 $('#inspect-close').onclick=()=>$('#inspector').close();
 
 newUniverse(homeSeed);
+let mpTravel=null;
+const travelPanel=document.createElement('div');
+travelPanel.style.cssText='position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:10001;background:#101b2a;color:#e5edf8;padding:8px;border-radius:8px;font:12px system-ui;display:none;pointer-events:auto';
+const travelButton=document.createElement('button');travelButton.textContent='Viaggia verso il sistema';travelPanel.append(travelButton);const travelInfo=document.createElement('span');travelPanel.append(travelInfo);document.body.append(travelPanel);
+function travelTarget(){const p=galactic?galaxy[gselected]:currentSystemStar;return overviewStars.findIndex(q=>q.slot===p?.slot);}
+travelButton.onclick=()=>{const to=travelTarget();if(to<0||mpTravel)return;if(confirm('Avviare il viaggio interstellare verso questo sistema?'))window.capsuleMPSend?.({type:'travel',to});};
+setInterval(()=>{if(!mpShipId)return;const to=travelTarget();travelPanel.style.display=mpTravel||(to>=0&&overviewStars[to]?.slot!==mpHome?.slot)?'block':'none';travelButton.hidden=!!mpTravel;travelInfo.textContent=mpTravel?' In viaggio · '+Math.max(0,Math.ceil((mpTravel.end-mpNow())/1000))+' s di gioco':'';if(mpTravel&&mpNow()>=mpTravel.end)window.capsuleMPSend?.({type:'sync'});},1000);
+window.addEventListener('capsule-mp-location',e=>{const m=e.detail;updateMPClock(m);mpTravel=m.travel;if(mpTravel){mpMotion=null;mpPeers=[];return;}joinMultiplayer({...window.capsuleMPWelcome,...m});});
 function joinMultiplayer(m){
  if(!m||!Number.isInteger(m.spawnIndex)||typeof m.shipId!=='string')return;
- mpPeers=[];mpMotion=null;mpHome=null;mpShipId=m.shipId;updateMPClock(m);$('#pause').disabled=true;newUniverse(m.galaxySeed);
+ mpTravel=m.travel||null;mpPeers=[];mpMotion=null;mpHome=null;mpShipId=m.shipId;updateMPClock(m);$('#pause').disabled=true;newUniverse(m.galaxySeed);
  mpHome=overviewStars[m.spawnIndex%overviewStars.length];
  galaxy=overviewStars.slice();enterSystem(galaxy.findIndex(p=>p.slot===mpHome.slot));
  ship.x=sys.minors.extent+120;ship.y=0;ship.moving=false;ship.target=null;
  homeShip={...ship};homeTime=t;entityRegistry=indexSystem(sys,activeAsteroids,ship);
  $('#load').disabled=true;$('#random').disabled=true;$('#seed').disabled=true;
- if(m.motion){mpMotion=m.motion;updateMPClock(m);sampleMP();homeShip={...ship};window.capsuleMPSend?.({type:'sync'});}else window.capsuleMPSend?.({type:'spawn',x:ship.x,y:ship.y});
+ if(mpTravel){mpMotion=null;}else if(m.motion){mpMotion=m.motion;updateMPClock(m);sampleMP();homeShip={...ship};window.capsuleMPSend?.({type:'sync'});}else window.capsuleMPSend?.({type:'spawn',x:ship.x,y:ship.y});
  $('#ship').click();details();
 }
 window.addEventListener('capsule-mp-join',e=>joinMultiplayer(e.detail));
