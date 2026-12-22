@@ -269,11 +269,11 @@ $('#inspect-close').onclick=()=>$('#inspector').close();
 newUniverse(homeSeed);
 let mpTravel=null;
 const travelPanel=document.createElement('div');
-travelPanel.style.cssText='position:fixed;bottom:72px;left:50%;transform:translateX(-50%);z-index:10001;background:#101b2a;color:#e5edf8;padding:8px;border-radius:8px;font:12px system-ui;display:none;pointer-events:auto';
+travelPanel.style.cssText='position:fixed;top:48px;left:50%;transform:translateX(-50%);z-index:10001;background:#101b2a;color:#e5edf8;padding:8px;border-radius:8px;font:12px system-ui;display:none;pointer-events:auto';
 const travelButton=document.createElement('button');travelButton.textContent='Viaggia verso il sistema';travelPanel.append(travelButton);const travelInfo=document.createElement('span');travelPanel.append(travelInfo);document.body.append(travelPanel);
-function travelTarget(){const p=galactic?galaxy[gselected]:currentSystemStar;return overviewStars.findIndex(q=>q.slot===p?.slot);}
+function travelTarget(){const p=galactic?galaxy[gselected]:currentSystemStar;return overviewStars.findIndex(q=>q.slot===p?.slot||q.seed===p?.seed);}
 travelButton.onclick=()=>{const to=travelTarget();if(to<0||mpTravel)return;if(confirm('Avviare il viaggio interstellare verso questo sistema?'))window.capsuleMPSend?.({type:'travel',to});};
-setInterval(()=>{if(!mpShipId)return;const to=travelTarget();travelPanel.style.display=mpTravel||(to>=0&&overviewStars[to]?.slot!==mpHome?.slot)?'block':'none';travelButton.hidden=!!mpTravel;travelInfo.textContent=mpTravel?' In viaggio · '+Math.max(0,Math.ceil((mpTravel.end-mpNow())/1000))+' s di gioco':'';if(mpTravel&&mpNow()>=mpTravel.end)window.capsuleMPSend?.({type:'sync'});},1000);
+setInterval(()=>{if(!mpShipId)return;const to=travelTarget();travelPanel.style.display='block';travelButton.hidden=!!mpTravel;travelButton.disabled=to<0||overviewStars[to]?.slot===mpHome?.slot;travelInfo.textContent=mpTravel?' In viaggio · '+Math.max(0,Math.ceil((mpTravel.end-mpNow())/1000))+' s di gioco':to<0?' Seleziona una stella della mappa principale':overviewStars[to]?.slot===mpHome?.slot?' Seleziona un altro sistema':'';if(mpTravel&&mpNow()>=mpTravel.end)window.capsuleMPSend?.({type:'sync'});},1000);
 window.addEventListener('capsule-mp-location',e=>{const m=e.detail;updateMPClock(m);mpTravel=m.travel;if(mpTravel){mpMotion=null;mpPeers=[];return;}joinMultiplayer({...window.capsuleMPWelcome,...m});});
 function joinMultiplayer(m){
  if(!m||!Number.isInteger(m.spawnIndex)||typeof m.shipId!=='string')return;
